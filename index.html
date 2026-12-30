@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ffmpeg Cut Command Generator</title>
+  <!-- kiso.css リセット -->
+  <link rel="stylesheet" href="https://unpkg.com/kiso.css@1.0.2/kiso.css">
+  <style>
+    :root {
+      /* ストロングトーン 〜 ライトグレイッシュ */
+      --color-primary: #0f766e;       /* ストロングティール (WCAG AA 白文字でコントラスト比 5.4:1 以上) */
+      --color-primary-hover: #115e59;
+      --color-primary-soft: #ccfbf1;
+      --color-accent: #1d4ed8;        /* アクティブインジケーター用 */
+      --color-bg: #f1f5f4;            /* ライトグレイッシュ背景 */
+      --color-surface: #ffffff;       /* カード面 */
+      --color-surface-sub: #e8efed;   /* 入力・コード背景 */
+      --color-border: #cbd5d3;
+      --color-text: #142220;          /* 高コントラスト本文 */
+      --color-text-muted: #4b5d5a;    /* 補助テキスト (AA準拠) */
+      --color-code-bg: #14201f;       /* ターミナル風コード背景 */
+      --color-code-text: #ecfdf5;
+      --color-success: #047857;
+      --color-error: #b91c1c;
+
+      --radius-lg: 20px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --shadow-card: 0 12px 32px -12px rgba(20, 34, 32, 0.08), 0 2px 6px rgba(20, 34, 32, 0.04);
+      --transition: 0.2s cubic-bezier(0.2, 0, 0, 1);
+
+      /* Mac: ヒラギノ / Windows: Noto Sans JP */
+      --font-sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--color-bg);
+      background-image: radial-gradient(circle at 10% 10%, rgba(15, 118, 110, 0.06), transparent 40%),
+                        radial-gradient(circle at 90% 90%, rgba(29, 78, 216, 0.04), transparent 40%);
+      color: var(--color-text);
+      line-height: 1.65;
+      min-height: 100vh;
+      padding: clamp(20px, 5vw, 48px) 16px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* ヘッダー */
+    .app-header {
+      padding: 0 4px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--color-primary);
+      background: var(--color-primary-soft);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .app-title {
+      font-size: clamp(1.5rem, 3.5vw, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      color: var(--color-text);
+    }
+
+    .app-desc {
+      margin-top: 8px;
+      font-size: 0.9375rem;
+      color: var(--color-text-muted);
+    }
+
+    /* カード */
+    .card {
+      background: var(--color-surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      border: 1px solid rgba(203, 213, 211, 0.7);
+      padding: clamp(20px, 4vw, 32px);
+    }
+
+    /* フォーム */
+    .form-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field-label {
+      font-size: 0.875rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--color-text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .badge-active {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--color-primary);
+      color: #ffffff;
+      opacity: 0;
+      transform: scale(0.95);
+      transition: var(--transition);
+    }
+
+    .time-card.is-active .badge-active {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 12px 16px;
+      font-size: 1rem;
+      font-family: var(--font-mono);
+      color: var(--color-text);
+      background-color: var(--color-surface-sub);
+      border: 1.5px solid transparent;
+      border-radius: var(--radius-md);
+      transition: var(--transition);
+    }
+
+    .text-input::placeholder {
+      color: #6b7d7a;
+    }
+
+    .text-input:hover {
+      border-color: var(--color-border);
+    }
+
+    .text-input:focus {
+      outline: none;
+      background-color: var(--color-surface);
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.14);
+    }
+
+    .hint-text {
+      font-size: 0.8rem;
+      color: var(--color-text-muted);
+    }
+
+    /* 2カラム 時間指定エリア */
+    .time-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 560px) {
+      .time-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .time-card {
+      padding: 16px;
+      border-radius: var(--radius-md);
+      background: var(--color-surface-sub);
+      border: 1.5px solid transparent;
+      transition: var(--transition);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .time-card.is-active {
+      background: #f4fbfa;
+      border-color: var(--color-primary);
+      box-shadow: 0 4px 14px -6px rgba(15, 118, 110, 0.25);
+    }
+
+    .time-card .text-input {
+      background: var(--color-surface);
+    }
+
+    .time-card:not(.is-active) .text-input {
+      opacity: 0.78;
+    }
+
+    /* 出力セクション */
+    .output-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .output-item {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .output-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .output-title {
+      font-size: 0.9375rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--color-text);
+    }
+
+    .output-subtitle {
+      font-size: 0.78rem;
+      color: var(--color-text-muted);
+      font-weight: 400;
+      margin-left: 6px;
+    }
+
+    .code-box {
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      background: var(--color-code-bg);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid #263a38;
+    }
+
+    .code-box pre {
+      margin: 0;
+      padding: 16px;
+      flex: 1;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.875rem;
+      line-height: 1.5;
+      color: var(--color-code-text);
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 18px;
+      font-family: var(--font-sans);
+      font-size: 0.8125rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+      background: var(--color-primary);
+      border: none;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .copy-btn:hover {
+      background: var(--color-primary-hover);
+    }
+
+    .copy-btn:focus-visible {
+      outline: 3px solid #99f6e4;
+      outline-offset: -3px;
+    }
+
+    .copy-btn.is-copied {
+      background: var(--color-success);
+    }
+
+    /* エラー・ステータス表示 */
+    .status-bar {
+      font-size: 0.8125rem;
+      color: var(--color-text-muted);
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--color-surface-sub);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .status-bar.has-error {
+      background: #fef2f2;
+      color: var(--color-error);
+    }
+
+    /* アクセシビリティ用 */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="app-container">
+    <header class="app-header">
+      <p class="eyebrow">Media Utility</p>
+      <h1 class="app-title">ffmpeg 無劣化カット生成ツール</h1>
+      <p class="app-desc">ファイル名と開始位置を入力すると、末尾までの本番コマンドと5秒間のテスト用コマンドを自動生成します。</p>
+    </header>
+
+    <section class="card" aria-labelledby="form-heading">
+      <h2 id="form-heading" class="sr-only">カット設定の入力</h2>
+      <form class="form-grid" onsubmit="return false;">
+        <div class="field-group">
+          <label for="input-file" class="field-label">
+            入力ファイル名（パス付きも可）
+          </label>
+          <input
+            type="text"
+            id="input-file"
+            class="text-input"
+            value="input.mp4"
+            placeholder="例: my video.mp4"
+            autocomplete="off"
+          >
+          <p class="hint-text">コマンド内では自動でダブルクオーテーションで囲み、出力名の拡張子の前に <code>_output</code> を付与します。</p>
+        </div>
+
+        <fieldset class="time-grid" style="border: 0; padding: 0; margin: 0;">
+          <legend class="sr-only">開始位置の指定（最後に更新した方が有効）</legend>
+
+          <div class="time-card is-active" id="card-seconds">
+            <label for="start-seconds" class="field-label">
+              <span>開始位置（秒数）</span>
+              <span class="badge-active" aria-hidden="true">有効</span>
+            </label>
+            <input
+              type="text"
+              inputmode="decimal"
+              id="start-seconds"
+              class="text-input"
+              value="218"
+              placeholder="例: 14 または 218.5"
+              autocomplete="off"
+            >
+            <p class="hint-text">小数点（ミリ秒）も指定可能</p>
+          </div>
+
+          <div class="time-card" id="card-timestamp">
+            <label for="start-timestamp" class="field-label">
+              <span>開始位置（h:mm:ss）</span>
+              <span class="badge-active" aria-hidden="true">有効</span>
+            </label>
+            <input
+              type="text"
+              id="start-timestamp"
+              class="text-input"
+              value="0:03:38"
+              placeholder="例: 0:03:38 または 3:38"
+              autocomplete="off"
+            >
+            <p class="hint-text"><code>h:mm:ss</code> / <code>mm:ss</code> 形式に対応</p>
+          </div>
+        </fieldset>
+
+        <div id="status-bar" class="status-bar" role="status" aria-live="polite">
+          <span id="status-text">現在の適用モード: 秒数指定 (218 秒)</span>
+          <span id="normalized-preview">出力先: input_output.mp4</span>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="output-heading">
+      <h2 id="output-heading" class="sr-only">生成されたコマンド</h2>
+      <ul class="output-list">
+        <li class="output-item">
+          <div class="output-header">
+            <p class="output-title">
+              本番用コマンド
+              <span class="output-subtitle">開始位置から最後まで</span>
+            </p>
+          </div>
+          <div class="code-box">
+            <pre><code id="cmd-full"></code></pre>
+            <button type="button" class="copy-btn" data-target="cmd-full" aria-label="本番用コマンドをコピー">
+              コピー
+            </button>
+          </div>
+        </li>
+
+        <li class="output-item">
+          <div class="output-header">
+            <p class="output-title">
+              テスト用コマンド
+              <span class="output-subtitle">開始位置から 5秒間のみ</span>
+            </p>
+          </div>
+          <div class="code-box">
+            <pre><code id="cmd-test"></code></pre>
+            <button type="button" class="copy-btn" data-target="cmd-test" aria-label="テスト用コマンドをコピー">
+              コピー
+            </button>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const inputFileEl = document.getElementById('input-file');
+      const startSecondsEl = document.getElementById('start-seconds');
+      const startTimestampEl = document.getElementById('start-timestamp');
+      const cardSecondsEl = document.getElementById('card-seconds');
+      const cardTimestampEl = document.getElementById('card-timestamp');
+      const cmdFullEl = document.getElementById('cmd-full');
+      const cmdTestEl = document.getElementById('cmd-test');
+      const statusBarEl = document.getElementById('status-bar');
+      const statusTextEl = document.getElementById('status-text');
+      const normalizedPreviewEl = document.getElementById('normalized-preview');
+
+      // 最後に更新された入力欄を追跡 ('seconds' | 'timestamp')
+      let activeSource = 'seconds';
+
+      /**
+       * ファイル名から前後の引用符を外す
+       */
+      function cleanFilename(raw) {
+        const trimmed = raw.trim();
+        if (!trimmed) return 'input.mp4';
+        return trimmed.replace(/^["']+|["']+$/g, '');
+      }
+
+      /**
+       * 出力ファイル名を生成（拡張子の前に _output を付与）
+       * 例: "dir/video.mp4" -> "dir/video_output.mp4"
+       * 例: "video" -> "video_output"
+       */
+      function buildOutputFilename(inputName, suffix = '_output') {
+        const lastSlash = Math.max(inputName.lastIndexOf('/'), inputName.lastIndexOf('\\'));
+        const lastDot = inputName.lastIndexOf('.');
+        if (lastDot > lastSlash) {
+          return `${inputName.slice(0, lastDot)}${suffix}${inputName.slice(lastDot)}`;
+        }
+        return `${inputName}${suffix}`;
+      }
+
+      /**
+       * hh:mm:ss または mm:ss 形式のバリデーション
+       */
+      function isValidTimestamp(str) {
+        return /^(?:\d+:)?\d{1,2}:\d{2}(?:\.\d+)?$/.test(str.trim());
+      }
+
+      /**
+       * 秒数形式のバリデーション
+       */
+      function isValidSeconds(str) {
+        return /^\d+(?:\.\d+)?$/.test(str.trim());
+      }
+
+      /**
+       * アクティブカードの視覚状態を更新
+       */
+      function updateActiveCard() {
+        const isSeconds = activeSource === 'seconds';
+        cardSecondsEl.classList.toggle('is-active', isSeconds);
+        cardTimestampEl.classList.toggle('is-active', !isSeconds);
+      }
+
+      /**
+       * コマンドを再生成して表示を更新
+       */
+      function updateCommands() {
+        const inputName = cleanFilename(inputFileEl.value);
+        const outputName = buildOutputFilename(inputName, '_output');
+        const testOutputName = buildOutputFilename(inputName, '_output_test5s');
+
+        let startArg = '0';
+        let hasError = false;
+
+        if (activeSource === 'seconds') {
+          const val = startSecondsEl.value.trim();
+          if (isValidSeconds(val)) {
+            startArg = val;
+            statusTextEl.textContent = `適用中: 秒数指定 (${val} 秒)`;
+          } else {
+            hasError = true;
+            startArg = val || '0';
+            statusTextEl.textContent = '秒数は 0 以上の数値（例: 14 または 218.5）で入力してください。';
+          }
+        } else {
+          const val = startTimestampEl.value.trim();
+          if (isValidTimestamp(val)) {
+            startArg = val;
+            statusTextEl.textContent = `適用中: 時間指定 (${val})`;
+          } else {
+            hasError = true;
+            startArg = val || '0:00:00';
+            statusTextEl.textContent = '時間は h:mm:ss または mm:ss 形式（例: 0:03:38）で入力してください。';
+          }
+        }
+
+        statusBarEl.classList.toggle('has-error', hasError);
+        normalizedPreviewEl.textContent = `出力先: ${outputName}`;
+
+        const fullCmd = `ffmpeg -ss ${startArg} -i "${inputName}" -c copy "${outputName}"`;
+        const testCmd = `ffmpeg -ss ${startArg} -i "${inputName}" -t 5 -c copy "${testOutputName}"`;
+
+        cmdFullEl.textContent = fullCmd;
+        cmdTestEl.textContent = testCmd;
+        updateActiveCard();
+      }
+
+      // イベント登録
+      inputFileEl.addEventListener('input', updateCommands);
+
+      startSecondsEl.addEventListener('input', () => {
+        activeSource = 'seconds';
+        updateCommands();
+      });
+
+      startTimestampEl.addEventListener('input', () => {
+        activeSource = 'timestamp';
+        updateCommands();
+      });
+
+      // コピーボタン
+      document.querySelectorAll('.copy-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const targetId = btn.dataset.target;
+          const text = document.getElementById(targetId).textContent;
+
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch {
+            // クリップボードAPI非対応環境向けフォールバック
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+          }
+
+          const originalText = btn.textContent;
+          btn.textContent = 'コピー済';
+          btn.classList.add('is-copied');
+          setTimeout(() => {
+            btn.textContent = originalText;
+            btn.classList.remove('is-copied');
+          }, 1600);
+        });
+      });
+
+      // 初期描画
+      updateCommands();
+    })();
+  </script>
+</body>
+</html>
